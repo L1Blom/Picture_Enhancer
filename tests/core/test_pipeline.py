@@ -107,3 +107,52 @@ class TestPipeline:
         p.run(tmp_path / "img.jpg", tmp_path)
 
         assert any(e.kind == EventKind.ERROR for e in emitted)
+
+    def test_on_step_complete_hook_called_for_every_step(self, tmp_path):
+        hook_calls: list[str] = []
+
+        def hook(step_name: str, ctx: PipelineContext) -> None:
+            hook_calls.append(step_name)
+
+        p = Pipeline(
+            steps=[
+                PipelineStep(name="a", fn=_noop),
+                PipelineStep(name="b", fn=_noop),
+            ],
+            on_step_complete=hook,
+        )
+        p.run(tmp_path / "img.jpg", tmp_path)
+        assert hook_calls == ["a", "b"]
+
+    def test_on_step_complete_hook_called_even_on_error(self, tmp_path):
+        hook_calls: list[str] = []
+
+        def hook(step_name: str, ctx: PipelineContext) -> None:
+            hook_calls.append(step_name)
+
+        p = Pipeline(
+            steps=[PipelineStep(name="fail", fn=_failing)],
+            on_step_complete=hook,
+        )
+        p.run(tmp_path / "img.jpg", tmp_path)
+        assert "fail" in hook_calls
+
+    def test_teardown_called_after_successful_run(self, tmp_path):
+        calls: list[str] = []
+
+        p = Pipeline(
+            steps=[PipelineStep(name="noop", fn=_noop)],
+            teardown=lambda: calls.append("teardown"),
+        )
+        p.run(tmp_path / "img.jpg", tmp_path)
+        assert calls == ["teardown"]
+
+    def test_teardown_called_after_failed_run(self, tmp_path):
+        calls: list[str] = []
+
+        p = Pipeline(
+            steps=[PipelineStep(name="fail", fn=_failing)],
+            teardown=lambda: calls.append("teardown"),
+        )
+        p.run(tmp_path / "img.jpg", tmp_path)
+        assert calls == ["teardown"]

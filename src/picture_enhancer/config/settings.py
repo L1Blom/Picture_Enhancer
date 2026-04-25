@@ -40,6 +40,15 @@ class OllamaConfig(BaseModel):
     host: str = Field(default=d.DEFAULT_OLLAMA_HOST, description="Ollama host URL")
     timeout: int = Field(default=d.DEFAULT_OLLAMA_TIMEOUT, ge=10, le=3600)
     num_ctx: int = Field(default=d.DEFAULT_OLLAMA_NUM_CTX, ge=512)
+    keep_alive: int = Field(
+        default=d.DEFAULT_OLLAMA_KEEP_ALIVE,
+        ge=0,
+        description="Seconds to keep model loaded after each request (0 = unload immediately)",
+    )
+    unload_after_batch: bool = Field(
+        default=d.DEFAULT_OLLAMA_UNLOAD_AFTER_BATCH,
+        description="Explicitly unload model when all pipeline steps are done",
+    )
 
 
 class GeoConfig(BaseModel):

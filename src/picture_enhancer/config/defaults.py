@@ -17,6 +17,8 @@ DEFAULT_OLLAMA_MODEL = "llama3.2-vision:11b"
 DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_TIMEOUT = 1200  # 20 min; CPU inference + cold model reload
 DEFAULT_OLLAMA_NUM_CTX = 16384  # mllama tiles ≈ 8 000 tok; leave room for prompt
+DEFAULT_OLLAMA_KEEP_ALIVE = 300   # seconds; 0 = unload immediately after request
+DEFAULT_OLLAMA_UNLOAD_AFTER_BATCH = True  # POST keep_alive:0 after batch completes
 DEFAULT_MAX_TOKENS = 16384
 DEFAULT_DETAIL_LEVEL = "auto"  # "auto" | "low" | "high"
 
