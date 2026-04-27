@@ -353,11 +353,11 @@ function closeModal() {
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
-function makeThumb(src, title) {
+function makeThumb(thumbSrc, fullSrc, title) {
   const el = document.createElement('img');
-  el.src = src;
+  el.src = thumbSrc;
   el.title = title;
-  el.onclick = () => openModal(src);
+  el.onclick = () => openModal(fullSrc);
   return el;
 }
 
@@ -396,7 +396,8 @@ async function selectDir(path, el) {
   origGrid.innerHTML = '';
   document.getElementById('orig-count').textContent = `(${dir.images.length})`;
   dir.images.forEach(img =>
-    origGrid.appendChild(makeThumb(`/api/thumbnail/${img.path}`, img.name)));
+    origGrid.appendChild(makeThumb(
+      `/api/thumbnail/${img.path}`, `/api/image/${img.path}`, img.name)));
 
   // Enhanced thumbnails
   const enhGrid = document.getElementById('thumbs-enh');
@@ -412,7 +413,9 @@ async function selectDir(path, el) {
   if (enhanced.length > 0) {
     noEnh.style.display = 'none';
     enhanced.forEach(img =>
-      enhGrid.appendChild(makeThumb(`/api/thumbnail-enhanced/${img.path}`, img.name)));
+      enhGrid.appendChild(makeThumb(
+        `/api/thumbnail-enhanced/${img.path}`,
+        `/api/image-enhanced/${img.path}`, img.name)));
   } else {
     noEnh.style.display = '';
   }
@@ -533,6 +536,29 @@ def create_app(
             return jsonify({"success": False, "error": str(exc)}), 404
         except Exception:
             logger.exception("Error generating enhanced thumbnail for %s", image_path)
+            return jsonify({"success": False, "error": "Internal server error"}), 500
+
+    @app.route("/api/image/<path:image_path>", methods=["GET"])
+    def full_image(image_path: str) -> Response:
+        try:
+            full_path = editor._resolve_path(image_path)
+            return send_file(full_path)
+        except ValueError as exc:
+            return jsonify({"success": False, "error": str(exc)}), 404
+        except Exception:
+            logger.exception("Error serving image %s", image_path)
+            return jsonify({"success": False, "error": "Internal server error"}), 500
+
+    @app.route("/api/image-enhanced/<path:image_path>", methods=["GET"])
+    def full_image_enhanced(image_path: str) -> Response:
+        try:
+            full_path = (editor.enhanced_base_dir / image_path).resolve()
+            full_path.relative_to(editor.enhanced_base_dir)
+            return send_file(full_path)
+        except ValueError as exc:
+            return jsonify({"success": False, "error": str(exc)}), 404
+        except Exception:
+            logger.exception("Error serving enhanced image %s", image_path)
             return jsonify({"success": False, "error": "Internal server error"}), 500
 
     return app
