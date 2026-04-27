@@ -313,6 +313,9 @@ _INDEX_HTML = """<!DOCTYPE html>
   .modal-nav:hover { background: rgba(255,255,255,.3); }
   #modal-prev { left: 1rem; }
   #modal-next { right: 1rem; }
+  #modal-caption { color: #fff; font-size: .9rem; background: rgba(0,0,0,.55);
+                   padding: .2rem .7rem; border-radius: 4px; max-width: 90vw;
+                   word-break: break-all; text-align: center; }
   #modal-counter { color: #aaa; font-size: .8rem; }
 </style>
 </head>
