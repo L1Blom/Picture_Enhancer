@@ -291,6 +291,7 @@ _INDEX_HTML = """<!DOCTYPE html>
                   padding-bottom: .3rem; border-bottom: 1px solid #ddd; margin-bottom: .4rem; }
   .thumb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
                margin-bottom: .4rem; align-items: start; }
+  .thumb-cell { display: flex; flex-wrap: wrap; gap: .3rem; align-content: flex-start; }
   .thumb-cell img { width: 120px; height: 90px; object-fit: cover;
                     border-radius: 4px; border: 1px solid #ccc; cursor: zoom-in; }
   /* Modal */
@@ -397,21 +398,20 @@ async function selectDir(path, el) {
   enhLabel.textContent = dir.album_name
     ? `· ${dir.album_name} (${enhanced.length})` : (enhanced.length ? `(${enhanced.length})` : '');
 
-  // Build stem→enhanced map (enhanced stem starts with orig stem + '_')
+  // Build stem→enhanced matches (stem == orig stem, or starts with orig stem + '_')
   const stem = name => name.replace(/\.[^.]+$/, '');
-  const enhMap = new Map();
-  enhanced.forEach(img => enhMap.set(stem(img.name), img));
+  const usedEnh = new Set();
 
   const pairs = document.getElementById('thumb-pairs');
   pairs.innerHTML = '';
-  const usedEnh = new Set();
 
   dir.images.forEach(orig => {
     const os = stem(orig.name);
-    let match = null;
-    for (const [es, eimg] of enhMap) {
-      if (es === os || es.startsWith(os + '_')) { match = eimg; usedEnh.add(es); break; }
-    }
+    const matches = enhanced.filter(img => {
+      const es = stem(img.name);
+      return es === os || es.startsWith(os + '_');
+    });
+    matches.forEach(img => usedEnh.add(stem(img.name)));
     const row = document.createElement('div');
     row.className = 'thumb-row';
     const left = document.createElement('div');
@@ -420,9 +420,9 @@ async function selectDir(path, el) {
       `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name));
     const right = document.createElement('div');
     right.className = 'thumb-cell';
-    if (match) right.appendChild(makeThumb(
-      `/api/thumbnail-enhanced/${match.path}`,
-      `/api/image-enhanced/${match.path}`, match.name));
+    matches.forEach(img => right.appendChild(makeThumb(
+      `/api/thumbnail-enhanced/${img.path}`,
+      `/api/image-enhanced/${img.path}`, img.name)));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
