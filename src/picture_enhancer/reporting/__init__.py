@@ -1,1 +1,6 @@
-"""Reporting sub-package: markdown reports and image galleries."""
+"""Report generation: markdown analysis report and gallery."""
+
+from .report import ReportGenerator
+
+__all__ = ["ReportGenerator"]
+

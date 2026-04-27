@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
-
-import pytest
+from unittest.mock import MagicMock
 
 from picture_enhancer.analyzers.openai_analyzer import OpenAIAnalyzer
 from picture_enhancer.analyzers.prompt_builder import PromptBuilder
