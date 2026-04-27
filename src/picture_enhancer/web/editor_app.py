@@ -285,13 +285,14 @@ _INDEX_HTML = """<!DOCTYPE html>
   #status { margin-top: .5rem; font-size: .85rem; color: green; min-height: 1.2em; }
   #status.error { color: red; }
   .thumb-section { margin-top: 1rem; }
-  .thumb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .5rem; }
-  .thumb-col h4 { margin: 0 0 .5rem; font-size: .9rem; color: #555; }
-  .thumb-grid { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .thumb-grid img { width: 120px; height: 90px; object-fit: cover;
-                    border-radius: 4px; border: 1px solid #ccc; }
-  .no-enhanced { color: #aaa; font-size: .85rem; font-style: italic; margin-top: .25rem; }
-  .thumb-grid img { cursor: zoom-in; }
+  .thumb-section { margin-top: 1rem; }
+  .thumb-header { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+                  font-size: .9rem; font-weight: 600; color: #555;
+                  padding-bottom: .3rem; border-bottom: 1px solid #ddd; margin-bottom: .4rem; }
+  .thumb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+               margin-bottom: .4rem; align-items: start; }
+  .thumb-cell img { width: 120px; height: 90px; object-fit: cover;
+                    border-radius: 4px; border: 1px solid #ccc; cursor: zoom-in; }
   /* Modal */
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.82);
            z-index: 1000; align-items: center; justify-content: center; }
@@ -324,19 +325,11 @@ _INDEX_HTML = """<!DOCTYPE html>
         <span id="status"></span>
       </div>
       <div class="thumb-section">
-        <div class="thumb-cols">
-          <div>
-            <h4>Original <span id="orig-count" style="font-weight:normal;color:#888"></span></h4>
-            <div class="thumb-grid" id="thumbs-orig"></div>
-          </div>
-          <div>
-            <h4>Enhanced <span id="enh-label" style="font-weight:normal;color:#888"></span></h4>
-            <div class="thumb-grid" id="thumbs-enh"></div>
-            <div class="no-enhanced" id="no-enhanced" style="display:none">
-              No enhanced images found
-            </div>
-          </div>
+        <div class="thumb-header">
+          <div>Original <span id="orig-count" style="font-weight:normal;color:#888"></span></div>
+          <div>Enhanced <span id="enh-label" style="font-weight:normal;color:#888"></span></div>
         </div>
+        <div id="thumb-pairs"></div>
       </div>
     </div>
     <p id="placeholder">Select a directory on the left.</p>
@@ -397,34 +390,55 @@ async function selectDir(path, el) {
   document.getElementById('placeholder').style.display = 'none';
   document.getElementById('status').textContent = '';
 
-  // Original thumbnails
-  const origGrid = document.getElementById('thumbs-orig');
-  origGrid.innerHTML = '';
-  document.getElementById('orig-count').textContent = `(${dir.images.length})`;
-  dir.images.forEach(img =>
-    origGrid.appendChild(makeThumb(
-      `/api/thumbnail/${img.path}`, `/api/image/${img.path}`, img.name)));
-
-  // Enhanced thumbnails
-  const enhGrid = document.getElementById('thumbs-enh');
-  const noEnh = document.getElementById('no-enhanced');
-  const enhLabel = document.getElementById('enh-label');
-  enhGrid.innerHTML = '';
+  // Pair originals with enhanced by stem prefix
   const enhanced = dir.enhanced_images || [];
-  if (dir.album_name) {
-    enhLabel.textContent = `· ${dir.album_name} (${enhanced.length})`;
-  } else {
-    enhLabel.textContent = enhanced.length ? `(${enhanced.length})` : '';
-  }
-  if (enhanced.length > 0) {
-    noEnh.style.display = 'none';
-    enhanced.forEach(img =>
-      enhGrid.appendChild(makeThumb(
-        `/api/thumbnail-enhanced/${img.path}`,
-        `/api/image-enhanced/${img.path}`, img.name)));
-  } else {
-    noEnh.style.display = '';
-  }
+  document.getElementById('orig-count').textContent = `(${dir.images.length})`;
+  const enhLabel = document.getElementById('enh-label');
+  enhLabel.textContent = dir.album_name
+    ? `· ${dir.album_name} (${enhanced.length})` : (enhanced.length ? `(${enhanced.length})` : '');
+
+  // Build stem→enhanced map (enhanced stem starts with orig stem + '_')
+  const stem = name => name.replace(/\.[^.]+$/, '');
+  const enhMap = new Map();
+  enhanced.forEach(img => enhMap.set(stem(img.name), img));
+
+  const pairs = document.getElementById('thumb-pairs');
+  pairs.innerHTML = '';
+  const usedEnh = new Set();
+
+  dir.images.forEach(orig => {
+    const os = stem(orig.name);
+    let match = null;
+    for (const [es, eimg] of enhMap) {
+      if (es === os || es.startsWith(os + '_')) { match = eimg; usedEnh.add(es); break; }
+    }
+    const row = document.createElement('div');
+    row.className = 'thumb-row';
+    const left = document.createElement('div');
+    left.className = 'thumb-cell';
+    left.appendChild(makeThumb(
+      `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name));
+    const right = document.createElement('div');
+    right.className = 'thumb-cell';
+    if (match) right.appendChild(makeThumb(
+      `/api/thumbnail-enhanced/${match.path}`,
+      `/api/image-enhanced/${match.path}`, match.name));
+    row.appendChild(left); row.appendChild(right);
+    pairs.appendChild(row);
+  });
+
+  // Unmatched enhanced at bottom
+  enhanced.filter(img => !usedEnh.has(stem(img.name))).forEach(img => {
+    const row = document.createElement('div');
+    row.className = 'thumb-row';
+    const left = document.createElement('div'); left.className = 'thumb-cell';
+    const right = document.createElement('div'); right.className = 'thumb-cell';
+    right.appendChild(makeThumb(
+      `/api/thumbnail-enhanced/${img.path}`,
+      `/api/image-enhanced/${img.path}`, img.name));
+    row.appendChild(left); row.appendChild(right);
+    pairs.appendChild(row);
+  });
 }
 
 async function saveDescription() {
