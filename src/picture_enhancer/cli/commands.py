@@ -258,3 +258,33 @@ def gallery_cmd(directory: Path, output: Path | None) -> None:
     )
     gen.generate_gallery(directory, report_path=report_path)
     click.echo(f"Gallery saved to {report_path}")
+
+
+# ── web ───────────────────────────────────────────────────────────────────────
+
+@click.command("web")
+@click.argument("photos_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--host", default=None, help="Host to bind (default: settings.web.host).")
+@click.option("--port", default=None, type=int, help="Port (default: settings.web.port).")
+@click.option("--debug", is_flag=True, default=False, help="Enable Flask debug mode.")
+def web_cmd(
+    photos_dir: Path,
+    host: str | None,
+    port: int | None,
+    debug: bool,
+) -> None:
+    """Start the description editor web UI for a photos directory."""
+    from ..web import create_app
+
+    settings = get_settings()
+    app = create_app(
+        photos_dir=photos_dir,
+        thumbnail_size=settings.web.thumbnail_size,
+        thumbnail_format=settings.web.thumbnail_format,
+    )
+
+    _host = host or settings.web.host
+    _port = port or settings.web.port
+    click.echo(f"Starting description editor at http://{_host}:{_port}")
+    app.run(host=_host, port=_port, debug=debug or settings.web.debug)
+

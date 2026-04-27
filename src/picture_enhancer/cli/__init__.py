@@ -2,7 +2,7 @@
 
 import click
 
-from .commands import analyze_cmd, gallery_cmd, process_cmd, report_cmd
+from .commands import analyze_cmd, gallery_cmd, process_cmd, report_cmd, web_cmd
 
 
 @click.group()
@@ -15,3 +15,4 @@ main.add_command(analyze_cmd)
 main.add_command(process_cmd)
 main.add_command(report_cmd)
 main.add_command(gallery_cmd)
+main.add_command(web_cmd)
