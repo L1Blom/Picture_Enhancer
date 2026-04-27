@@ -61,7 +61,7 @@ class DescriptionEditor:
         thumbnail_size: int = DEFAULT_WEB_THUMBNAIL_SIZE,
         thumbnail_format: str = DEFAULT_WEB_THUMBNAIL_FORMAT,
     ) -> None:
-        self.photos_dir = Path(photos_dir)
+        self.photos_dir = Path(photos_dir).resolve()
         self.description_template = description_template or _DEFAULT_TEMPLATE
         self.thumbnail_size = thumbnail_size
         self.thumbnail_format = thumbnail_format
