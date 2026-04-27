@@ -62,6 +62,7 @@ class DescriptionEditor:
         thumbnail_format: str = DEFAULT_WEB_THUMBNAIL_FORMAT,
     ) -> None:
         self.photos_dir = Path(photos_dir).resolve()
+        self.enhanced_base_dir = self.photos_dir.parent / "enhanced"
         self.description_template = description_template or _DEFAULT_TEMPLATE
         self.thumbnail_size = thumbnail_size
         self.thumbnail_format = thumbnail_format
@@ -114,14 +115,19 @@ class DescriptionEditor:
             else self.description_template
         )
 
+        album_name = self._parse_album_name(description)
+        enhanced_images = self._list_enhanced_images(album_name)
+
         return {
             "directory": dir_path,
             "description": description,
+            "album_name": album_name,
             "images": [
                 {"name": img.name, "path": img.relative_to(self.photos_dir).as_posix()}
                 for img in images
             ],
             "total_images": len(images),
+            "enhanced_images": enhanced_images,
         }
 
     # ── Save description ─────────────────────────────────────────────────────
@@ -157,14 +163,16 @@ class DescriptionEditor:
         Raises:
             ValueError: If the image file does not exist.
         """
-        from PIL import Image
-
-        thumb_size = size if size is not None else self.thumbnail_size
-
         full_path = self.photos_dir / image_path
         if not full_path.exists():
             raise ValueError(f"Image not found: {image_path}")
+        return self._generate_thumbnail(full_path, size)
 
+    def _generate_thumbnail(self, full_path: Path, size: int | None = None) -> bytes:
+        """Generate thumbnail bytes for a resolved *full_path*."""
+        from PIL import Image
+
+        thumb_size = size if size is not None else self.thumbnail_size
         with Image.open(full_path) as img:
             img.thumbnail((thumb_size, thumb_size), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
@@ -178,6 +186,55 @@ class DescriptionEditor:
                 img = background
             img.save(buf, save_fmt)
             return buf.getvalue()
+
+    # ── Enhanced images ───────────────────────────────────────────────────────
+
+    def get_enhanced_thumbnail(self, image_path: str, size: int | None = None) -> bytes:
+        """Return thumbnail bytes for an image inside the enhanced base directory.
+
+        Args:
+            image_path: Path relative to ``enhanced_base_dir``.
+            size:        Override thumbnail width.
+
+        Raises:
+            ValueError: If the image file does not exist or path escapes the dir.
+        """
+        full_path = (self.enhanced_base_dir / image_path).resolve()
+        try:
+            full_path.relative_to(self.enhanced_base_dir.resolve())
+        except ValueError as exc:
+            raise ValueError(f"Invalid path: {image_path}") from exc
+        if not full_path.is_file():
+            raise ValueError(f"Image not found: {image_path}")
+        # Re-use the same thumbnail logic via a temporary editor instance
+        return self._generate_thumbnail(full_path, size)
+
+    def _list_enhanced_images(self, album_name: str | None) -> list[dict[str, str]]:
+        """Return image list from the enhanced sub-directory for *album_name*."""
+        if not album_name:
+            return []
+        enhanced_dir = self.enhanced_base_dir / album_name
+        if not enhanced_dir.is_dir():
+            return []
+        return [
+            {"name": img.name, "path": img.relative_to(self.enhanced_base_dir).as_posix()}
+            for img in self._list_images(enhanced_dir)
+        ]
+
+    @staticmethod
+    def _parse_album_name(description: str) -> str | None:
+        """Extract album name from the first matching key in *description*.
+
+        Recognises both ``Albumnaam:`` (Dutch) and ``Album name:`` (English),
+        case-insensitive.
+        """
+        for line in description.splitlines():
+            lower = line.lower()
+            for key in ("albumnaam:", "album name:"):
+                if lower.startswith(key):
+                    value = line[len(key):].strip()
+                    return value if value else None
+        return None
 
     # ── Internal helpers ─────────────────────────────────────────────────────
 
@@ -215,7 +272,7 @@ _INDEX_HTML = """<!DOCTYPE html>
   h1 { color: #333; }
   #app { display: flex; gap: 1.5rem; }
   #sidebar { width: 280px; flex-shrink: 0; }
-  #main { flex: 1; }
+  #main { flex: 1; min-width: 0; }
   .dir-item { padding: .5rem .75rem; cursor: pointer; border-radius: 6px; margin-bottom: .25rem;
                background: #fff; border: 1px solid #ddd; }
   .dir-item:hover, .dir-item.active { background: #0d6efd; color: #fff; }
@@ -225,11 +282,15 @@ _INDEX_HTML = """<!DOCTYPE html>
   .btn { padding: .4rem 1rem; border-radius: 5px; border: none; cursor: pointer; font-size: .9rem; }
   .btn-primary { background: #0d6efd; color: #fff; }
   .btn-primary:hover { background: #0b5ed7; }
-  #thumbs { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-  #thumbs img { width: 120px; height: 90px; object-fit: cover;
-               border-radius: 4px; border: 1px solid #ccc; }
   #status { margin-top: .5rem; font-size: .85rem; color: green; min-height: 1.2em; }
   #status.error { color: red; }
+  .thumb-section { margin-top: 1rem; }
+  .thumb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .5rem; }
+  .thumb-col h4 { margin: 0 0 .5rem; font-size: .9rem; color: #555; }
+  .thumb-grid { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .thumb-grid img { width: 120px; height: 90px; object-fit: cover;
+                    border-radius: 4px; border: 1px solid #ccc; }
+  .no-enhanced { color: #aaa; font-size: .85rem; font-style: italic; margin-top: .25rem; }
 </style>
 </head>
 <body>
@@ -247,7 +308,21 @@ _INDEX_HTML = """<!DOCTYPE html>
         <button class="btn btn-primary" onclick="saveDescription()">Save</button>
         <span id="status"></span>
       </div>
-      <div id="thumbs"></div>
+      <div class="thumb-section">
+        <div class="thumb-cols">
+          <div>
+            <h4>Original <span id="orig-count" style="font-weight:normal;color:#888"></span></h4>
+            <div class="thumb-grid" id="thumbs-orig"></div>
+          </div>
+          <div>
+            <h4>Enhanced <span id="enh-label" style="font-weight:normal;color:#888"></span></h4>
+            <div class="thumb-grid" id="thumbs-enh"></div>
+            <div class="no-enhanced" id="no-enhanced" style="display:none">
+              No enhanced images found
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <p id="placeholder">Select a directory on the left.</p>
   </div>
@@ -275,7 +350,7 @@ async function selectDir(path, el) {
   el.classList.add('active');
   currentDir = path;
 
-  const res = await fetch(`/api/directory/${path}`);
+  const res = await fetch(`/api/directory/${encodeURIComponent(path)}`);
   const data = await res.json();
   const dir = data.directory;
 
@@ -285,21 +360,46 @@ async function selectDir(path, el) {
   document.getElementById('placeholder').style.display = 'none';
   document.getElementById('status').textContent = '';
 
-  const thumbs = document.getElementById('thumbs');
-  thumbs.innerHTML = '';
+  // Original thumbnails
+  const origGrid = document.getElementById('thumbs-orig');
+  origGrid.innerHTML = '';
+  document.getElementById('orig-count').textContent = `(${dir.images.length})`;
   dir.images.forEach(img => {
     const el = document.createElement('img');
     el.src = `/api/thumbnail/${img.path}`;
     el.title = img.name;
-    thumbs.appendChild(el);
+    origGrid.appendChild(el);
   });
+
+  // Enhanced thumbnails
+  const enhGrid = document.getElementById('thumbs-enh');
+  const noEnh = document.getElementById('no-enhanced');
+  const enhLabel = document.getElementById('enh-label');
+  enhGrid.innerHTML = '';
+  const enhanced = dir.enhanced_images || [];
+  if (dir.album_name) {
+    enhLabel.textContent = `· ${dir.album_name} (${enhanced.length})`;
+  } else {
+    enhLabel.textContent = enhanced.length ? `(${enhanced.length})` : '';
+  }
+  if (enhanced.length > 0) {
+    noEnh.style.display = 'none';
+    enhanced.forEach(img => {
+      const el = document.createElement('img');
+      el.src = `/api/thumbnail-enhanced/${img.path}`;
+      el.title = img.name;
+      enhGrid.appendChild(el);
+    });
+  } else {
+    noEnh.style.display = '';
+  }
 }
 
 async function saveDescription() {
   if (!currentDir) return;
   const desc = document.getElementById('desc-text').value;
   const status = document.getElementById('status');
-  const res = await fetch(`/api/directory/${currentDir}`, {
+  const res = await fetch(`/api/directory/${encodeURIComponent(currentDir)}`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({description: desc}),
@@ -393,6 +493,23 @@ def create_app(
             return jsonify({"success": False, "error": str(exc)}), 404
         except Exception:
             logger.exception("Error generating thumbnail for %s", image_path)
+            return jsonify({"success": False, "error": "Internal server error"}), 500
+
+    @app.route("/api/thumbnail-enhanced/<path:image_path>", methods=["GET"])
+    def thumbnail_enhanced(image_path: str) -> Response:
+        try:
+            size = request.args.get("size", type=int)
+            data = editor.get_enhanced_thumbnail(image_path, size)
+            mime = (
+                "image/png" if thumbnail_format == "PNG"
+                else "image/webp" if thumbnail_format == "WEBP"
+                else "image/jpeg"
+            )
+            return send_file(io.BytesIO(data), mimetype=mime)
+        except ValueError as exc:
+            return jsonify({"success": False, "error": str(exc)}), 404
+        except Exception:
+            logger.exception("Error generating enhanced thumbnail for %s", image_path)
             return jsonify({"success": False, "error": "Internal server error"}), 500
 
     return app
