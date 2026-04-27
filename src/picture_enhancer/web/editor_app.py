@@ -287,7 +287,7 @@ async function selectDir(path, el) {
 
   const thumbs = document.getElementById('thumbs');
   thumbs.innerHTML = '';
-  dir.images.slice(0, 20).forEach(img => {
+  dir.images.forEach(img => {
     const el = document.createElement('img');
     el.src = `/api/thumbnail/${img.path}`;
     el.title = img.name;
