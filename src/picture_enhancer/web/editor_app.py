@@ -268,11 +268,14 @@ _INDEX_HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Picture Enhancer — Description Editor</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem 2rem; background: #f8f9fa; }
-  h1 { color: #333; }
-  #app { display: flex; gap: 1.5rem; }
-  #sidebar { width: 280px; flex-shrink: 0; }
-  #main { flex: 1; min-width: 0; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 0; background: #f8f9fa;
+         display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  h1 { color: #333; margin: .75rem 2rem .5rem; flex-shrink: 0; }
+  #app { display: flex; gap: 1.5rem; flex: 1; min-height: 0; padding: 0 2rem 1rem; }
+  #sidebar { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
+  #sidebar h3 { margin: 0 0 .5rem; flex-shrink: 0; }
+  #dir-list { overflow-y: auto; flex: 1; }
+  #main { flex: 1; min-width: 0; overflow-y: auto; }
   .dir-item { padding: .5rem .75rem; cursor: pointer; border-radius: 6px; margin-bottom: .25rem;
                background: #fff; border: 1px solid #ddd; }
   .dir-item:hover, .dir-item.active { background: #0d6efd; color: #fff; }
