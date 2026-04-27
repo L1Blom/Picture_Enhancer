@@ -296,14 +296,19 @@ _INDEX_HTML = """<!DOCTYPE html>
   #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.82);
            z-index: 1000; align-items: center; justify-content: center; }
   #modal.open { display: flex; }
-  #modal img { max-width: 90vw; max-height: 90vh; object-fit: contain;
+  #modal-inner { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+  #modal img { max-width: 90vw; max-height: 85vh; object-fit: contain;
                border-radius: 6px; box-shadow: 0 4px 32px #000; cursor: zoom-out; }
+  #modal-caption { color: #ddd; font-size: .9rem; text-shadow: 0 1px 3px #000; }
 </style>
 </head>
 <body>
 <h1>📷 Description Editor</h1>
 <div id="modal" onclick="closeModal()">
-  <img id="modal-img" src="" alt="" onclick="event.stopPropagation();closeModal()" />
+  <div id="modal-inner" onclick="event.stopPropagation()">
+    <img id="modal-img" src="" alt="" onclick="closeModal()" />
+    <div id="modal-caption"></div>
+  </div>
 </div>
 <div id="app">
   <div id="sidebar">
@@ -340,15 +345,16 @@ _INDEX_HTML = """<!DOCTYPE html>
 <script>
 let currentDir = null;
 
-function openModal(src) {
-  const modal = document.getElementById('modal');
+function openModal(src, caption) {
   document.getElementById('modal-img').src = src;
-  modal.classList.add('open');
+  document.getElementById('modal-caption').textContent = caption || '';
+  document.getElementById('modal').classList.add('open');
 }
 
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
   document.getElementById('modal-img').src = '';
+  document.getElementById('modal-caption').textContent = '';
 }
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
@@ -357,7 +363,7 @@ function makeThumb(thumbSrc, fullSrc, title) {
   const el = document.createElement('img');
   el.src = thumbSrc;
   el.title = title;
-  el.onclick = () => openModal(fullSrc);
+  el.onclick = () => openModal(fullSrc, title);
   return el;
 }
 
