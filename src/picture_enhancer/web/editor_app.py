@@ -291,10 +291,20 @@ _INDEX_HTML = """<!DOCTYPE html>
   .thumb-grid img { width: 120px; height: 90px; object-fit: cover;
                     border-radius: 4px; border: 1px solid #ccc; }
   .no-enhanced { color: #aaa; font-size: .85rem; font-style: italic; margin-top: .25rem; }
+  .thumb-grid img { cursor: zoom-in; }
+  /* Modal */
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.82);
+           z-index: 1000; align-items: center; justify-content: center; }
+  #modal.open { display: flex; }
+  #modal img { max-width: 90vw; max-height: 90vh; object-fit: contain;
+               border-radius: 6px; box-shadow: 0 4px 32px #000; cursor: zoom-out; }
 </style>
 </head>
 <body>
 <h1>📷 Description Editor</h1>
+<div id="modal" onclick="closeModal()">
+  <img id="modal-img" src="" alt="" onclick="event.stopPropagation();closeModal()" />
+</div>
 <div id="app">
   <div id="sidebar">
     <h3>Directories</h3>
@@ -330,6 +340,27 @@ _INDEX_HTML = """<!DOCTYPE html>
 <script>
 let currentDir = null;
 
+function openModal(src) {
+  const modal = document.getElementById('modal');
+  document.getElementById('modal-img').src = src;
+  modal.classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  document.getElementById('modal-img').src = '';
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function makeThumb(src, title) {
+  const el = document.createElement('img');
+  el.src = src;
+  el.title = title;
+  el.onclick = () => openModal(src);
+  return el;
+}
+
 async function loadDirs() {
   const res = await fetch('/api/directories');
   const data = await res.json();
@@ -364,12 +395,8 @@ async function selectDir(path, el) {
   const origGrid = document.getElementById('thumbs-orig');
   origGrid.innerHTML = '';
   document.getElementById('orig-count').textContent = `(${dir.images.length})`;
-  dir.images.forEach(img => {
-    const el = document.createElement('img');
-    el.src = `/api/thumbnail/${img.path}`;
-    el.title = img.name;
-    origGrid.appendChild(el);
-  });
+  dir.images.forEach(img =>
+    origGrid.appendChild(makeThumb(`/api/thumbnail/${img.path}`, img.name)));
 
   // Enhanced thumbnails
   const enhGrid = document.getElementById('thumbs-enh');
@@ -384,12 +411,8 @@ async function selectDir(path, el) {
   }
   if (enhanced.length > 0) {
     noEnh.style.display = 'none';
-    enhanced.forEach(img => {
-      const el = document.createElement('img');
-      el.src = `/api/thumbnail-enhanced/${img.path}`;
-      el.title = img.name;
-      enhGrid.appendChild(el);
-    });
+    enhanced.forEach(img =>
+      enhGrid.appendChild(makeThumb(`/api/thumbnail-enhanced/${img.path}`, img.name)));
   } else {
     noEnh.style.display = '';
   }
