@@ -306,16 +306,28 @@ _INDEX_HTML = """<!DOCTYPE html>
   #modal-inner { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
   #modal img { max-width: 90vw; max-height: 85vh; object-fit: contain;
                border-radius: 6px; box-shadow: 0 4px 32px #000; cursor: zoom-out; }
-  #modal-caption { color: #ddd; font-size: .9rem; text-shadow: 0 1px 3px #000; }
+  .modal-nav { position: absolute; top: 50%; transform: translateY(-50%);
+               background: rgba(255,255,255,.15); border: none; color: #fff;
+               font-size: 2.5rem; line-height: 1; padding: .1rem .5rem; cursor: pointer;
+               border-radius: 6px; user-select: none; z-index: 1; }
+  .modal-nav:hover { background: rgba(255,255,255,.3); }
+  #modal-prev { left: 1rem; }
+  #modal-next { right: 1rem; }
+  #modal-counter { color: #aaa; font-size: .8rem; }
 </style>
 </head>
 <body>
 <h1>📷 Description Editor</h1>
 <div id="modal" onclick="closeModal()">
+  <button id="modal-prev" class="modal-nav"
+    onclick="event.stopPropagation();navigate(-1)">&#8249;</button>
   <div id="modal-inner" onclick="event.stopPropagation()">
     <img id="modal-img" src="" alt="" onclick="closeModal()" />
     <div id="modal-caption"></div>
+    <div id="modal-counter"></div>
   </div>
+  <button id="modal-next" class="modal-nav"
+    onclick="event.stopPropagation();navigate(1)">&#8250;</button>
 </div>
 <div id="app">
   <div id="sidebar">
@@ -344,25 +356,55 @@ _INDEX_HTML = """<!DOCTYPE html>
 <script>
 let currentDir = null;
 
-function openModal(src, caption) {
-  document.getElementById('modal-img').src = src;
-  document.getElementById('modal-caption').textContent = caption || '';
+let modalList = [];
+let modalIdx = 0;
+
+function openModal(list, idx) {
+  modalList = list;
+  modalIdx = idx;
+  showModalItem();
   document.getElementById('modal').classList.add('open');
+}
+
+function showModalItem() {
+  const item = modalList[modalIdx];
+  document.getElementById('modal-img').src = item.src;
+  document.getElementById('modal-caption').textContent = item.title || '';
+  const nav = modalList.length > 1;
+  document.getElementById('modal-counter').textContent =
+    nav ? `${modalIdx + 1} / ${modalList.length}` : '';
+  document.getElementById('modal-prev').style.display = nav ? '' : 'none';
+  document.getElementById('modal-next').style.display = nav ? '' : 'none';
+}
+
+function navigate(dir) {
+  if (!modalList.length) return;
+  modalIdx = (modalIdx + dir + modalList.length) % modalList.length;
+  showModalItem();
 }
 
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
   document.getElementById('modal-img').src = '';
   document.getElementById('modal-caption').textContent = '';
+  document.getElementById('modal-counter').textContent = '';
+  modalList = [];
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  else if (e.key === 'ArrowRight') navigate(1);
+  else if (e.key === 'ArrowLeft') navigate(-1);
+});
 
-function makeThumb(thumbSrc, fullSrc, title) {
+function makeThumb(thumbSrc, fullSrc, title, list) {
+  const item = { src: fullSrc, title };
+  const idx = list.length;
+  list.push(item);
   const el = document.createElement('img');
   el.src = thumbSrc;
   el.title = title;
-  el.onclick = () => openModal(fullSrc, title);
+  el.onclick = () => openModal(list, idx);
   return el;
 }
 
@@ -403,6 +445,10 @@ async function selectDir(path, el) {
   enhLabel.textContent = dir.album_name
     ? `· ${dir.album_name} (${enhanced.length})` : (enhanced.length ? `(${enhanced.length})` : '');
 
+  // Build per-column navigation lists
+  const origList = [];
+  const enhList = [];
+
   // Build stem→enhanced matches (stem == orig stem, or starts with orig stem + '_')
   const stem = name => name.replace(/\.[^.]+$/, '');
   const usedEnh = new Set();
@@ -422,12 +468,12 @@ async function selectDir(path, el) {
     const left = document.createElement('div');
     left.className = 'thumb-cell';
     left.appendChild(makeThumb(
-      `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name));
+      `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name, origList));
     const right = document.createElement('div');
     right.className = 'thumb-cell';
     matches.forEach(img => right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name)));
+      `/api/image-enhanced/${img.path}`, img.name, enhList)));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
@@ -440,7 +486,7 @@ async function selectDir(path, el) {
     const right = document.createElement('div'); right.className = 'thumb-cell';
     right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name));
+      `/api/image-enhanced/${img.path}`, img.name, enhList));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
