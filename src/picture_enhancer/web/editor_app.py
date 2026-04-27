@@ -541,7 +541,10 @@ def create_app(
     @app.route("/api/image/<path:image_path>", methods=["GET"])
     def full_image(image_path: str) -> Response:
         try:
-            full_path = editor._resolve_path(image_path)
+            full_path = (editor.photos_dir / image_path).resolve()
+            full_path.relative_to(editor.photos_dir)
+            if not full_path.is_file():
+                return jsonify({"success": False, "error": "Not found"}), 404
             return send_file(full_path)
         except ValueError as exc:
             return jsonify({"success": False, "error": str(exc)}), 404
