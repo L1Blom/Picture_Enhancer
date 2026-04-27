@@ -445,10 +445,6 @@ async function selectDir(path, el) {
   enhLabel.textContent = dir.album_name
     ? `· ${dir.album_name} (${enhanced.length})` : (enhanced.length ? `(${enhanced.length})` : '');
 
-  // Build per-column navigation lists
-  const origList = [];
-  const enhList = [];
-
   // Build stem→enhanced matches (stem == orig stem, or starts with orig stem + '_')
   const stem = name => name.replace(/\.[^.]+$/, '');
   const usedEnh = new Set();
@@ -463,30 +459,34 @@ async function selectDir(path, el) {
       return es === os || es.startsWith(os + '_');
     });
     matches.forEach(img => usedEnh.add(stem(img.name)));
+
+    // All images in this row share one navigation list
+    const rowList = [];
     const row = document.createElement('div');
     row.className = 'thumb-row';
     const left = document.createElement('div');
     left.className = 'thumb-cell';
     left.appendChild(makeThumb(
-      `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name, origList));
+      `/api/thumbnail/${orig.path}`, `/api/image/${orig.path}`, orig.name, rowList));
     const right = document.createElement('div');
     right.className = 'thumb-cell';
     matches.forEach(img => right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, enhList)));
+      `/api/image-enhanced/${img.path}`, img.name, rowList)));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
 
-  // Unmatched enhanced at bottom
+  // Unmatched enhanced at bottom (each row has its own list)
   enhanced.filter(img => !usedEnh.has(stem(img.name))).forEach(img => {
+    const rowList = [];
     const row = document.createElement('div');
     row.className = 'thumb-row';
     const left = document.createElement('div'); left.className = 'thumb-cell';
     const right = document.createElement('div'); right.className = 'thumb-cell';
     right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, enhList));
+      `/api/image-enhanced/${img.path}`, img.name, rowList));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
