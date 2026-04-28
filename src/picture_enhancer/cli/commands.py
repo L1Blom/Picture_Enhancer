@@ -129,6 +129,11 @@ def analyze_cmd(
         click.echo("done" if ok else "FAILED")
         if not ok:
             sys.exit(1)
+
+
+# ── process ───────────────────────────────────────────────────────────────────
+
+@click.command("process")
 @click.argument("path", type=click.Path(exists=True, path_type=Path))
 @click.option(
     "-o", "--output",
