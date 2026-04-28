@@ -47,6 +47,8 @@ _SKIP_EXIF_TAGS = frozenset({
     "MakerNote", "PrintImageMatching", "FlashPixVersion", "ExifVersion",
     "ComponentsConfiguration", "SceneType", "CFAPattern", "InteroperabilityIndex",
     "InteroperabilityVersion", "SubjectArea", "Padding", "OffsetSchema",
+    # IFD sub-block pointers — numeric offsets, not human-readable
+    "ExifOffset", "GPSInfo", "InteropOffset",
 })
 
 _EXIF_PRIORITY = [
@@ -593,7 +595,7 @@ function _hideExifPopup() {
   document.getElementById('exif-popup').style.display = 'none';
 }
 
-function makeThumb(thumbSrc, fullSrc, title, list, exifPath) {
+function makeThumb(thumbSrc, fullSrc, title, list, exifPath, albumDate) {
   const item = { src: fullSrc, title };
   const idx = list.length;
   list.push(item);
@@ -610,7 +612,8 @@ function makeThumb(thumbSrc, fullSrc, title, list, exifPath) {
     const _scheduleHide = () => { _leaveTimer = setTimeout(_hideExifPopup, 120); };
     el.addEventListener('mouseenter', async e => {
       const exif = await _fetchExif(exifPath);
-      _showExifPopup(exif, title, e.clientX, e.clientY);
+      const display = albumDate ? {'Datum (beschrijving)': albumDate, ...exif} : exif;
+      _showExifPopup(display, title, e.clientX, e.clientY);
     });
     el.addEventListener('mouseleave', _scheduleHide);
     popup.addEventListener('mouseenter', _cancelHide);
@@ -649,6 +652,17 @@ async function selectDir(path, el) {
   document.getElementById('placeholder').style.display = 'none';
   document.getElementById('status').textContent = '';
 
+  // Parse Datum from description.txt for the EXIF popup
+  const albumDate = (() => {
+    for (const line of (dir.description || '').split('\n')) {
+      const lower = line.toLowerCase();
+      for (const key of ['datum:', 'date:']) {
+        if (lower.startsWith(key)) { const v = line.slice(key.length).trim(); return v || null; }
+      }
+    }
+    return null;
+  })();
+
   // Pair originals with enhanced by stem prefix
   const enhanced = dir.enhanced_images || [];
   document.getElementById('orig-count').textContent = `(${dir.images.length})`;
@@ -683,7 +697,7 @@ async function selectDir(path, el) {
     right.className = 'thumb-cell';
     matches.forEach(img => right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path)));
+      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path, albumDate)));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
@@ -697,7 +711,7 @@ async function selectDir(path, el) {
     const right = document.createElement('div'); right.className = 'thumb-cell';
     right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path));
+      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path, albumDate));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
