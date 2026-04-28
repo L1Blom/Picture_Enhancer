@@ -41,6 +41,72 @@ Stemming:
 """
 
 
+# ── EXIF display helpers ──────────────────────────────────────────────────────
+
+_SKIP_EXIF_TAGS = frozenset({
+    "MakerNote", "PrintImageMatching", "FlashPixVersion", "ExifVersion",
+    "ComponentsConfiguration", "SceneType", "CFAPattern", "InteroperabilityIndex",
+    "InteroperabilityVersion", "SubjectArea", "Padding", "OffsetSchema",
+})
+
+_EXIF_PRIORITY = [
+    "DateTimeOriginal", "DateTime", "Make", "Model",
+    "ExposureTime", "FNumber", "ISOSpeedRatings", "FocalLength", "FocalLengthIn35mmFilm",
+    "Flash", "WhiteBalance", "ExposureMode", "MeteringMode",
+    "Software", "ImageDescription", "Artist",
+    "PixelXDimension", "PixelYDimension", "Orientation", "GPS",
+]
+
+
+def _format_gps(lat_dms: tuple, lat_ref: str, lon_dms: tuple, lon_ref: str) -> str:
+    """Convert DMS tuples to a decimal-degree string."""
+    def dms_to_dd(dms: tuple) -> float:
+        d, m, s = (float(v) for v in dms)
+        return d + m / 60.0 + s / 3600.0
+
+    lat = dms_to_dd(lat_dms)
+    lon = dms_to_dd(lon_dms)
+    if str(lat_ref).upper() == "S":
+        lat = -lat
+    if str(lon_ref).upper() == "W":
+        lon = -lon
+    return f"{lat:.6f}\u00b0, {lon:.6f}\u00b0"
+
+
+def _format_exif_value(tag: str, value: object) -> str:
+    """Convert a raw EXIF value to a human-readable string."""
+    try:
+        if tag == "ExposureTime":
+            fval = float(value)  # type: ignore[arg-type]
+            return f"1/{round(1 / fval)}" if fval < 1 else f"{fval:.1f}s"
+        if tag == "FNumber":
+            return f"f/{float(value):.1f}"  # type: ignore[arg-type]
+        if tag in ("FocalLength", "FocalLengthIn35mmFilm"):
+            return f"{float(value):.0f} mm"  # type: ignore[arg-type]
+        if tag == "ISOSpeedRatings":
+            return f"ISO {value}"
+        if tag == "Flash":
+            return "Fired" if (isinstance(value, int) and value & 0x1) else "Did not fire"
+        if tag == "WhiteBalance":
+            return {0: "Auto", 1: "Manual"}.get(int(value), str(value))  # type: ignore[arg-type]
+        if tag == "ExposureMode":
+            return {0: "Auto", 1: "Manual", 2: "Auto-bracket"}.get(  # type: ignore[arg-type]
+                int(value), str(value))
+        if tag == "MeteringMode":
+            return {1: "Average", 2: "Centre-weighted", 3: "Spot", 5: "Pattern"}.get(
+                int(value), str(value))  # type: ignore[arg-type]
+        if tag == "Orientation":
+            return {1: "Normal", 3: "180\u00b0", 6: "CW 90\u00b0", 8: "CCW 90\u00b0"}.get(
+                int(value), str(value))  # type: ignore[arg-type]
+    except Exception:
+        pass
+    if isinstance(value, bytes):
+        return "<binary>"
+    if isinstance(value, (list, tuple)):
+        return " / ".join(str(v) for v in value)
+    return str(value)
+
+
 class DescriptionEditor:
     """Back-end logic for listing directories and managing ``description.txt`` files.
 
@@ -221,6 +287,74 @@ class DescriptionEditor:
             for img in self._list_images(enhanced_dir)
         ]
 
+    def get_exif_data(self, image_path: str) -> dict[str, str]:
+        """Return display-ready EXIF fields for an enhanced image.
+
+        Args:
+            image_path: Path relative to ``enhanced_base_dir``.
+
+        Raises:
+            ValueError: If the path is invalid or the file is not found.
+        """
+        full_path = (self.enhanced_base_dir / image_path).resolve()
+        try:
+            full_path.relative_to(self.enhanced_base_dir.resolve())
+        except ValueError as exc:
+            raise ValueError(f"Invalid path: {image_path}") from exc
+        if not full_path.is_file():
+            raise ValueError(f"Image not found: {image_path}")
+        return self._read_exif(full_path)
+
+    @staticmethod
+    def _read_exif(full_path: Path) -> dict[str, str]:
+        """Read EXIF tags from *full_path* and return a display-ready ordered dict."""
+        from PIL import Image
+        from PIL.ExifTags import TAGS
+
+        result: dict[str, str] = {}
+        try:
+            with Image.open(full_path) as img:
+                exif = img.getexif()
+                if not exif:
+                    return result
+
+                def _add(tag_id: int, value: object) -> None:
+                    tag = TAGS.get(tag_id, str(tag_id))
+                    if tag in _SKIP_EXIF_TAGS or isinstance(value, bytes):
+                        return
+                    formatted = _format_exif_value(tag, value)
+                    if formatted and formatted != "<binary>":
+                        result[tag] = formatted
+
+                for tag_id, value in exif.items():
+                    _add(tag_id, value)
+                for tag_id, value in exif.get_ifd(0x8769).items():  # Exif sub-IFD
+                    _add(tag_id, value)
+
+                gps = exif.get_ifd(0x8825)
+                if gps:
+                    try:
+                        lat_dms = gps.get(2)
+                        lat_ref = gps.get(1, "N")
+                        lon_dms = gps.get(4)
+                        lon_ref = gps.get(3, "E")
+                        if lat_dms and lon_dms:
+                            result["GPS"] = _format_gps(lat_dms, lat_ref, lon_dms, lon_ref)
+                    except Exception:
+                        pass
+        except Exception:
+            logger.debug("Could not read EXIF for %s", full_path)
+
+        # Re-order: priority fields first, then the rest
+        ordered: dict[str, str] = {}
+        for key in _EXIF_PRIORITY:
+            if key in result:
+                ordered[key] = result[key]
+        for key, val in result.items():
+            if key not in ordered:
+                ordered[key] = val
+        return ordered
+
     @staticmethod
     def _parse_album_name(description: str) -> str | None:
         """Extract album name from the first matching key in *description*.
@@ -317,10 +451,28 @@ _INDEX_HTML = """<!DOCTYPE html>
                    padding: .2rem .7rem; border-radius: 4px; max-width: 90vw;
                    word-break: break-all; text-align: center; }
   #modal-counter { color: #aaa; font-size: .8rem; }
+  /* EXIF hover popup */
+  #exif-popup { display: none; position: fixed; z-index: 2000;
+                background: rgba(16,16,26,.96); color: #e0e0e0;
+                border-radius: 8px; padding: .55rem .85rem;
+                font-size: .74rem; font-family: monospace;
+                max-width: 300px; max-height: 60vh; overflow-y: auto;
+                box-shadow: 0 4px 28px rgba(0,0,0,.65);
+                pointer-events: none;
+                border: 1px solid rgba(255,255,255,.13); }
+  #exif-popup .exif-title { color: #7ec8e3; font-family: system-ui, sans-serif;
+                             font-size: .77rem; font-weight: 600;
+                             margin-bottom: .35rem; word-break: break-all; }
+  #exif-popup table { border-collapse: collapse; width: 100%; }
+  #exif-popup td { padding: .07rem 0; vertical-align: top; }
+  #exif-popup td:first-child { color: #999; white-space: nowrap;
+                                padding-right: .55rem; min-width: 90px; }
+  #exif-popup td:last-child { color: #fff; word-break: break-word; }
 </style>
 </head>
 <body>
 <h1>📷 Description Editor</h1>
+<div id="exif-popup"></div>
 <div id="modal" onclick="closeModal()">
   <button id="modal-prev" class="modal-nav"
     onclick="event.stopPropagation();navigate(-1)">&#8249;</button>
@@ -400,7 +552,43 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') navigate(-1);
 });
 
-function makeThumb(thumbSrc, fullSrc, title, list) {
+// ── EXIF tooltip ─────────────────────────────────────────────────────────────
+const _exifCache = new Map();
+
+async function _fetchExif(imgPath) {
+  if (_exifCache.has(imgPath)) return _exifCache.get(imgPath);
+  try {
+    const res = await fetch(`/api/exif-enhanced/${imgPath}`);
+    const data = await res.json();
+    const exif = data.exif || {};
+    _exifCache.set(imgPath, exif);
+    return exif;
+  } catch { return {}; }
+}
+
+function _positionExifPopup(popup, x, y) {
+  const pw = 300, margin = 14;
+  popup.style.left = (x + margin + pw > window.innerWidth)
+    ? `${x - pw - margin}px` : `${x + margin}px`;
+  popup.style.top = `${Math.max(8, Math.min(y - 10, window.innerHeight - 260))}px`;
+}
+
+function _showExifPopup(exif, filename, x, y) {
+  const popup = document.getElementById('exif-popup');
+  const keys = Object.keys(exif);
+  if (!keys.length) return;
+  const rows = keys.map(k =>
+    `<tr><td>${k}</td><td>${exif[k]}</td></tr>`).join('');
+  popup.innerHTML = `<div class="exif-title">&#128247; ${filename}</div><table>${rows}</table>`;
+  _positionExifPopup(popup, x, y);
+  popup.style.display = 'block';
+}
+
+function _hideExifPopup() {
+  document.getElementById('exif-popup').style.display = 'none';
+}
+
+function makeThumb(thumbSrc, fullSrc, title, list, exifPath) {
   const item = { src: fullSrc, title };
   const idx = list.length;
   list.push(item);
@@ -408,6 +596,17 @@ function makeThumb(thumbSrc, fullSrc, title, list) {
   el.src = thumbSrc;
   el.title = title;
   el.onclick = () => openModal(list, idx);
+  if (exifPath) {
+    el.addEventListener('mouseenter', async e => {
+      const exif = await _fetchExif(exifPath);
+      _showExifPopup(exif, title, e.clientX, e.clientY);
+    });
+    el.addEventListener('mousemove', e => {
+      const popup = document.getElementById('exif-popup');
+      if (popup.style.display !== 'none') _positionExifPopup(popup, e.clientX, e.clientY);
+    });
+    el.addEventListener('mouseleave', _hideExifPopup);
+  }
   return el;
 }
 
@@ -475,7 +674,7 @@ async function selectDir(path, el) {
     right.className = 'thumb-cell';
     matches.forEach(img => right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, rowList)));
+      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path)));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
@@ -489,7 +688,7 @@ async function selectDir(path, el) {
     const right = document.createElement('div'); right.className = 'thumb-cell';
     right.appendChild(makeThumb(
       `/api/thumbnail-enhanced/${img.path}`,
-      `/api/image-enhanced/${img.path}`, img.name, rowList));
+      `/api/image-enhanced/${img.path}`, img.name, rowList, img.path));
     row.appendChild(left); row.appendChild(right);
     pairs.appendChild(row);
   });
@@ -636,6 +835,17 @@ def create_app(
             return jsonify({"success": False, "error": str(exc)}), 404
         except Exception:
             logger.exception("Error serving enhanced image %s", image_path)
+            return jsonify({"success": False, "error": "Internal server error"}), 500
+
+    @app.route("/api/exif-enhanced/<path:image_path>", methods=["GET"])
+    def exif_enhanced(image_path: str) -> Response:
+        try:
+            data = editor.get_exif_data(image_path)
+            return jsonify({"success": True, "exif": data})
+        except ValueError as exc:
+            return jsonify({"success": False, "error": str(exc)}), 404
+        except Exception:
+            logger.exception("Error reading EXIF for %s", image_path)
             return jsonify({"success": False, "error": "Internal server error"}), 500
 
     return app
