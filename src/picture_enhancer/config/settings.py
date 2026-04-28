@@ -103,6 +103,8 @@ class OutputConfig(BaseModel):
     """Output file and directory configuration."""
 
     directory: Path = Field(default=Path(d.DEFAULT_OUTPUT_DIR))
+    relative_to_input: bool = d.DEFAULT_OUTPUT_RELATIVE_TO_INPUT
+    sibling_dir: str = Field(default=d.DEFAULT_OUTPUT_SIBLING_DIR)
     temp_directory: Path = Field(default=Path(d.DEFAULT_TEMP_DIR))
     naming_pattern: str = Field(default=d.DEFAULT_NAMING_PATTERN)
     enhanced_pattern: str = Field(default=d.DEFAULT_ENHANCED_PATTERN)

@@ -29,6 +29,26 @@ def _iter_images(directory: Path) -> list[Path]:
     return files
 
 
+def _resolve_output_dir(explicit: Path | None, input_path: Path, settings: object) -> Path:
+    """Return the output directory to use for *input_path*.
+
+    Priority:
+    1. Explicit ``-o`` / ``--output`` argument.
+    2. ``settings.output.relative_to_input=true``:  derive a sibling directory
+       next to the *album* folder:  ``input_album.parent / sibling_dir / album_name``.
+       Works for both a single image (``input_path.parent`` is the album) and a
+       batch directory (``input_path`` is the album).
+    3. ``settings.output.directory`` (default ``./output``).
+    """
+    if explicit is not None:
+        return explicit
+    cfg = settings.output  # type: ignore[attr-defined]
+    if cfg.relative_to_input:
+        album = input_path if input_path.is_dir() else input_path.parent
+        return album.parent / cfg.sibling_dir / album.name
+    return cfg.directory
+
+
 def _run_pipeline(
     image_path: Path,
     output_dir: Path,
@@ -82,7 +102,7 @@ def analyze_cmd(
         logging.basicConfig(level=logging.WARNING)
 
     settings = get_settings()
-    output_dir = output or settings.output.directory
+    output_dir = _resolve_output_dir(output, path, settings)
 
     if batch or path.is_dir():
         images = _iter_images(path)
@@ -109,11 +129,6 @@ def analyze_cmd(
         click.echo("done" if ok else "FAILED")
         if not ok:
             sys.exit(1)
-
-
-# ── process ───────────────────────────────────────────────────────────────────
-
-@click.command("process")
 @click.argument("path", type=click.Path(exists=True, path_type=Path))
 @click.option(
     "-o", "--output",
@@ -183,7 +198,7 @@ def process_cmd(
         settings.metadata.write_exif = False
         settings.metadata.write_xmp = False
 
-    output_dir = output or settings.output.directory
+    output_dir = _resolve_output_dir(output, path, settings)
     pipeline = build_pipeline(settings, description_path=description)
 
     def _run_one(img: Path) -> bool:

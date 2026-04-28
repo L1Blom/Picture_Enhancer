@@ -90,6 +90,8 @@ XMP_NAMESPACE = "http://example.com/picture-analysis/1.0/"
 
 # ── Output / file naming ──────────────────────────────────────────────────────
 DEFAULT_OUTPUT_DIR = "output"
+DEFAULT_OUTPUT_RELATIVE_TO_INPUT = False
+DEFAULT_OUTPUT_SIBLING_DIR = "enhanced"
 DEFAULT_TEMP_DIR = "tmp"
 DEFAULT_NAMING_PATTERN = "{stem}_analyzed{suffix}"
 DEFAULT_ENHANCED_PATTERN = "{stem}_enhanced{suffix}"
