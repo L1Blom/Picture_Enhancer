@@ -456,17 +456,21 @@ _INDEX_HTML = """<!DOCTYPE html>
                 background: rgba(16,16,26,.96); color: #e0e0e0;
                 border-radius: 8px; padding: .55rem .85rem;
                 font-size: .74rem; font-family: monospace;
-                max-width: 300px; max-height: 60vh; overflow-y: auto;
+                max-width: 340px; max-height: 60vh; overflow-y: auto;
                 box-shadow: 0 4px 28px rgba(0,0,0,.65);
                 border: 1px solid rgba(255,255,255,.13); }
   #exif-popup .exif-title { color: #7ec8e3; font-family: system-ui, sans-serif;
                              font-size: .77rem; font-weight: 600;
-                             margin-bottom: .35rem; word-break: break-all; }
-  #exif-popup table { border-collapse: collapse; width: 100%; }
-  #exif-popup td { padding: .07rem 0; vertical-align: top; }
-  #exif-popup td:first-child { color: #999; white-space: nowrap;
-                                padding-right: .55rem; min-width: 90px; }
-  #exif-popup td:last-child { color: #fff; word-break: break-word; }
+                             margin-bottom: .5rem; word-break: break-all; }
+  #exif-popup .exif-grid { display: grid;
+                            grid-template-columns: repeat(2, 1fr);
+                            gap: .25rem .75rem; }
+  #exif-popup .exif-field { display: flex; flex-direction: column; }
+  #exif-popup .exif-label { color: #888; font-size: .67rem;
+                             text-transform: uppercase; letter-spacing: .03em;
+                             margin-bottom: .06rem; white-space: nowrap;
+                             overflow: hidden; text-overflow: ellipsis; }
+  #exif-popup .exif-value { color: #fff; word-break: break-word; }
 </style>
 </head>
 <body>
@@ -576,9 +580,11 @@ function _showExifPopup(exif, filename, x, y) {
   const popup = document.getElementById('exif-popup');
   const keys = Object.keys(exif);
   if (!keys.length) return;
-  const rows = keys.map(k =>
-    `<tr><td>${k}</td><td>${exif[k]}</td></tr>`).join('');
-  popup.innerHTML = `<div class="exif-title">&#128247; ${filename}</div><table>${rows}</table>`;
+  const fields = keys.map(k =>
+    `<div class="exif-field"><span class="exif-label">${k}</span>` +
+    `<span class="exif-value">${exif[k]}</span></div>`).join('');
+  popup.innerHTML = `<div class="exif-title">&#128247; ${filename}</div>` +
+    `<div class="exif-grid">${fields}</div>`;
   _positionExifPopup(popup, x, y);
   popup.style.display = 'block';
 }
