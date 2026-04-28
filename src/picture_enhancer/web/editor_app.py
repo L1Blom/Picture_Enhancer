@@ -623,18 +623,22 @@ function makeThumb(thumbSrc, fullSrc, title, list, exifPath, albumDate) {
 }
 
 async function loadDirs() {
-  const res = await fetch('/api/directories');
-  const data = await res.json();
-  const list = document.getElementById('dir-list');
-  list.innerHTML = '';
-  data.directories.forEach(d => {
-    const el = document.createElement('div');
-    el.className = 'dir-item';
-    const meta = `${d.image_count} images${d.has_description ? ' · ✓ desc' : ''}`;
-    el.innerHTML = `<strong>${d.name}</strong><div class="meta">${meta}</div>`;
-    el.onclick = () => selectDir(d.path, el);
-    list.appendChild(el);
-  });
+  try {
+    const res = await fetch('/api/directories');
+    const data = await res.json();
+    const list = document.getElementById('dir-list');
+    list.innerHTML = '';
+    data.directories.forEach(d => {
+      const el = document.createElement('div');
+      el.className = 'dir-item';
+      const meta = `${d.image_count} images${d.has_description ? ' · ✓ desc' : ''}`;
+      el.innerHTML = `<strong>${d.name}</strong><div class="meta">${meta}</div>`;
+      el.onclick = () => selectDir(d.path, el);
+      list.appendChild(el);
+    });
+  } catch (err) {
+    document.getElementById('dir-list').textContent = `Error loading directories: ${err.message}`;
+  }
 }
 
 async function selectDir(path, el) {
@@ -765,7 +769,9 @@ def create_app(
 
     @app.route("/")
     def index() -> Response:
-        return Response(_INDEX_HTML, mimetype="text/html")
+        resp = Response(_INDEX_HTML, mimetype="text/html")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     @app.route("/api/directories", methods=["GET"])
     def list_directories() -> Response:
