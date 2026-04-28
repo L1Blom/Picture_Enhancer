@@ -458,7 +458,6 @@ _INDEX_HTML = """<!DOCTYPE html>
                 font-size: .74rem; font-family: monospace;
                 max-width: 300px; max-height: 60vh; overflow-y: auto;
                 box-shadow: 0 4px 28px rgba(0,0,0,.65);
-                pointer-events: none;
                 border: 1px solid rgba(255,255,255,.13); }
   #exif-popup .exif-title { color: #7ec8e3; font-family: system-ui, sans-serif;
                              font-size: .77rem; font-weight: 600;
@@ -597,15 +596,19 @@ function makeThumb(thumbSrc, fullSrc, title, list, exifPath) {
   el.title = title;
   el.onclick = () => openModal(list, idx);
   if (exifPath) {
+    const popup = document.getElementById('exif-popup');
+    let _leaveTimer = null;
+    const _cancelHide = () => {
+      if (_leaveTimer) { clearTimeout(_leaveTimer); _leaveTimer = null; }
+    };
+    const _scheduleHide = () => { _leaveTimer = setTimeout(_hideExifPopup, 120); };
     el.addEventListener('mouseenter', async e => {
       const exif = await _fetchExif(exifPath);
       _showExifPopup(exif, title, e.clientX, e.clientY);
     });
-    el.addEventListener('mousemove', e => {
-      const popup = document.getElementById('exif-popup');
-      if (popup.style.display !== 'none') _positionExifPopup(popup, e.clientX, e.clientY);
-    });
-    el.addEventListener('mouseleave', _hideExifPopup);
+    el.addEventListener('mouseleave', _scheduleHide);
+    popup.addEventListener('mouseenter', _cancelHide);
+    popup.addEventListener('mouseleave', _scheduleHide);
   }
   return el;
 }
