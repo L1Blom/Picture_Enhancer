@@ -658,7 +658,7 @@ async function selectDir(path, el) {
 
   // Parse Datum from description.txt for the EXIF popup
   const albumDate = (() => {
-    for (const line of (dir.description || '').split('\n')) {
+    for (const line of (dir.description || '').split('\\n')) {
       const lower = line.toLowerCase();
       for (const key of ['datum:', 'date:']) {
         if (lower.startsWith(key)) { const v = line.slice(key.length).trim(); return v || null; }
