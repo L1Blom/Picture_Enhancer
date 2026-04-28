@@ -572,10 +572,14 @@ async function _fetchExif(imgPath) {
 }
 
 function _positionExifPopup(popup, x, y) {
-  const pw = 300, margin = 14;
-  popup.style.left = (x + margin + pw > window.innerWidth)
-    ? `${x - pw - margin}px` : `${x + margin}px`;
-  popup.style.top = `${Math.max(8, Math.min(y - 10, window.innerHeight - 260))}px`;
+  const margin = 14;
+  const pw = popup.offsetWidth || 340;
+  const ph = popup.offsetHeight || 0;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const left = (x + margin + pw > vw) ? x - pw - margin : x + margin;
+  const top = Math.max(8, Math.min(y - 10, vh - ph - 8));
+  popup.style.left = `${left}px`;
+  popup.style.top = `${top}px`;
 }
 
 function _showExifPopup(exif, filename, x, y) {
@@ -587,8 +591,8 @@ function _showExifPopup(exif, filename, x, y) {
     `<span class="exif-value">${exif[k]}</span></div>`).join('');
   popup.innerHTML = `<div class="exif-title">&#128247; ${filename}</div>` +
     `<div class="exif-grid">${fields}</div>`;
-  _positionExifPopup(popup, x, y);
   popup.style.display = 'block';
+  _positionExifPopup(popup, x, y);
 }
 
 function _hideExifPopup() {
