@@ -463,8 +463,8 @@ _INDEX_HTML = """<!DOCTYPE html>
                              font-size: .77rem; font-weight: 600;
                              margin-bottom: .5rem; word-break: break-all; }
   #exif-popup .exif-grid { display: grid;
-                            grid-template-columns: repeat(2, 1fr);
-                            gap: .25rem .75rem; }
+                            grid-template-columns: 1fr;
+                            gap: .25rem 0; }
   #exif-popup .exif-field { display: flex; flex-direction: column; }
   #exif-popup .exif-label { color: #888; font-size: .67rem;
                              text-transform: uppercase; letter-spacing: .03em;
